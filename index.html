@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>دفتر النتائج</title>
+<meta name="description" content="تسجيل نتائج الألعاب وجمعها تلقائياً">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/lalezar/index.css">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #e9eef3; --surface: #fff; --ink: #16202b; --muted: #536273;
+  --line: #cbd5df; --action: #16202b; --on-action: #fff; --danger: #b3261e;
+  --display: Lalezar, "Geeza Pro", "Segoe UI", Tahoma, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111820; --surface: #1b2530; --ink: #eef3f7; --muted: #a0afbd;
+    --line: #344250; --action: #eef3f7; --on-action: #111820; --danger: #ff9a91;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 1rem/1.6 system-ui, "Segoe UI", Tahoma, sans-serif;
+}
+main {
+  max-width: 640px; margin: 0 auto;
+  padding: 20px 16px calc(110px + env(safe-area-inset-bottom));
+}
+h1, h2 { font-family: var(--display); font-weight: 400; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
+h1 { font-size: 2.3rem; }
+h2 { font-size: 1.4rem; margin: 30px 0 10px; }
+p { margin: 4px 0; }
+.muted { color: var(--muted); }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; min-height: 46px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); padding: 8px 16px; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #3b82e0; outline-offset: 2px; }
+.primary { background: var(--action); color: var(--on-action); border-color: var(--action); font-weight: 600; }
+.plain { background: none; border: 0; padding: 8px 4px; }
+.danger { color: var(--danger); }
+input, select { width: 100%; min-width: 0; min-height: 46px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 8px 12px; }
+label { display: block; font-weight: 600; margin-top: 14px; }
+.inline { display: flex; gap: 8px; }
+.inline button { flex: none; }
+.topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.game { width: 100%; text-align: start; padding: 14px 16px; }
+.game b { display: block; font: 400 1.4rem/1.3 var(--display); overflow-wrap: anywhere; }
+.player {
+  width: 100%; display: flex; align-items: center; gap: 12px; text-align: start;
+  background: var(--c); color: #fff; border: 0; padding: 8px 16px; min-height: 68px;
+}
+.player .rank { flex: none; width: 1.4em; font: 1.3rem/1 var(--display); }
+.player .name { flex: 1; min-width: 0; font-weight: 600; font-size: 1.1rem; overflow-wrap: anywhere; }
+.player .name small { display: block; font-weight: 400; }
+.player .total { font: 2.5rem/1 var(--display); }
+.num { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.win { font: 1.4rem/1.4 var(--display); border: 2px solid var(--ink); border-radius: 10px; padding: 10px 16px; margin: 16px 0 0; overflow-wrap: anywhere; }
+.scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: 8px 12px; text-align: center; border-bottom: 1px solid var(--line); }
+thead th { max-width: 130px; overflow-wrap: anywhere; }
+thead th:not(:first-child) { border-bottom: 4px solid var(--c); }
+tbody th, tfoot th, thead th:first-child { white-space: nowrap; }
+tfoot th, tfoot td { border-bottom: 0; font-weight: 700; }
+td span { display: inline-block; }
+.bar {
+  position: fixed; inset: auto 0 0; background: var(--bg); border-top: 1px solid var(--line);
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+}
+.bar button { display: block; width: 100%; max-width: 608px; margin: 0 auto; min-height: 54px; font-size: 1.1rem; }
+dialog {
+  width: min(460px, calc(100% - 24px)); max-height: 88dvh; overflow-y: auto; border: 0; border-radius: 16px;
+  padding: 20px; background: var(--surface); color: var(--ink);
+}
+dialog::backdrop { background: rgb(0 0 0 / .55); }
+dialog h2 { margin: 0 0 8px; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) 48px 110px; gap: 8px; align-items: center; margin-top: 10px; }
+.row label { margin: 0; overflow-wrap: anywhere; border-inline-start: 6px solid var(--c); padding-inline-start: 10px; }
+.row input { text-align: center; direction: ltr; font-size: 1.2rem; }
+.row button { padding: 0; font-size: 1.2rem; }
+.error { color: var(--danger); min-height: 1.6em; }
+.actions { display: flex; gap: 8px; margin-top: 8px; }
+.actions .primary { flex: 1; }
+#notice { max-width: 640px; margin: 0 auto; padding: 12px 16px 0; color: var(--danger); }
+</style>
+</head>
+<body>
+<p id="notice" role="alert" hidden></p>
+<main id="app"></main>
+<dialog id="dlg" aria-labelledby="dlgTitle"></dialog>
+
+<script>
+"use strict";
+const KEY = "score-book-v1";
+const COLORS = ["#c8321f", "#1d5fbf", "#1c7a4a", "#7a3fb0", "#955c00", "#0f7078", "#b02a6b", "#4a5a6b"];
+const app = document.getElementById("app");
+const dlg = document.getElementById("dlg");
+const notice = document.getElementById("notice");
+
+/* ---------- البيانات ---------- */
+let games = load();
+
+function warn(text) { notice.textContent = text; notice.hidden = !text; }
+function load() {
+  try {
+    const data = JSON.parse(localStorage.getItem(KEY));
+    return Array.isArray(data) ? data : [];
+  } catch { return []; }
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(games)); warn(""); }
+  catch { warn("المتصفح مش سامح بالحفظ هون، والبيانات رح تروح لما تتسكر الصفحة."); }
+}
+// لو الصفحة مفتوحة بأكتر من تبويب
+addEventListener("storage", e => {
+  if (e.key === KEY || e.key === null) { games = load(); if (dlg.open) dlg.close(); render(); }
+});
+
+/* ---------- أدوات ---------- */
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const round2 = n => Math.round(n * 100) / 100;
+const num = n => `<span class="num">${n}</span>`;
+const current = () => games.find(g => g.id === location.hash.slice(1));
+const color = (g, p) => COLORS[(p.color ?? g.players.indexOf(p)) % COLORS.length];
+const total = (g, p) => round2(g.rounds.reduce((sum, r) => sum + (r.scores[p.id] || 0), 0));
+
+// بيقبل الأرقام العربية والإنجليزية. الفاضي = 0، والغلط = null
+function parseScore(text) {
+  const t = text.trim()
+    .replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x660)
+    .replace(/[۰-۹]/g, d => d.charCodeAt(0) - 0x6f0)
+    .replace(/[٫,]/g, ".").replace(/[−–]/g, "-").replace(/[\u200e\u200f\u061c]/g, "");
+  if (!t) return 0;
+  return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(t) ? round2(Number(t)) : null;
+}
+function countText(n, one, two, few, many) {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  return `${n} ${n % 100 >= 3 && n % 100 <= 10 ? few : many}`;
+}
+const playersText = n => n ? countText(n, "لاعب واحد", "لاعبين", "لعيبة", "لاعب") : "بدون لعيبة";
+const roundsText = n => n ? countText(n, "جولة وحدة", "جولتين", "جولات", "جولة") : "بدون جولات";
+
+function standings(g) {
+  const rows = g.players.map(p => ({ p, total: total(g, p) }));
+  rows.sort((a, b) => g.low ? a.total - b.total : b.total - a.total);
+  rows.forEach(r => r.rank = rows.findIndex(x => x.total === r.total) + 1);
+  return rows;
+}
+
+/* ---------- الشاشات ---------- */
+function render() {
+  const g = current();
+  app.innerHTML = g ? gameView(g) : homeView();
+  document.title = g ? `${g.name} | دفتر النتائج` : "دفتر النتائج";
+}
+
+function homeView() {
+  return `<h1>دفتر النتائج</h1>
+    <p class="muted">أونو، طرنيب، تركس، أو أي لعبة تانية.</p>
+    <h2>الألعاب</h2>
+    ${games.length ? `<ul class="list">${games.map(g => `
+      <li><button class="game" data-act="open" data-id="${g.id}"><b>${esc(g.name)}</b>
+      <span class="muted">${playersText(g.players.length)}، ${roundsText(g.rounds.length)}</span></button></li>`).join("")}</ul>`
+      : `<p>لسا ما في ألعاب. ضيف أول لعبة من الزر تحت.</p>`}
+    <div class="bar"><button class="primary" data-act="game-new">ضيف لعبة</button></div>`;
+}
+
+function gameView(g) {
+  const rows = standings(g);
+  const played = g.rounds.length > 0;
+  const done = played && g.target && rows.some(r => r.total >= g.target);
+  const leaders = rows.filter(r => r.rank === 1).map(r => esc(r.p.name));
+  const used = new Set(g.players.map(p => p.name));
+  const known = [...new Set(games.flatMap(x => x.players.map(p => p.name)))].filter(n => !used.has(n)).slice(0, 12);
+
+  return `<div class="topbar">
+      <button class="plain" data-act="home">→ كل الألعاب</button>
+      <button class="plain" data-act="game-edit">إعدادات اللعبة</button>
+    </div>
+    <h1>${esc(g.name)}</h1>
+    <p class="muted">${g.low ? "الأقل نقاط بيربح" : "الأكتر نقاط بيربح"}${g.target ? `، واللعبة لحد ${num(g.target)}` : ""}</p>
+    ${done ? `<p class="win" role="status">${leaders.length > 1 ? "تعادل" : "الفوز"}: ${leaders.join(" و ")}</p>` : ""}
+
+    <h2>اللعيبة</h2>
+    ${rows.length ? `<ul class="list">${rows.map(r => `
+      <li><button class="player" style="--c:${color(g, r.p)}" data-act="player-edit" data-id="${r.p.id}">
+        <span class="rank">${played ? r.rank : ""}</span>
+        <span class="name">${esc(r.p.name)}</span>
+        <span class="total num">${r.total}</span></button></li>`).join("")}</ul>` : `<p>ضيف أسماء اللعيبة لتبلشوا.</p>`}
+    <form class="inline" data-form="player-add" style="margin-top:10px">
+      <input name="name" maxlength="30" placeholder="اسم اللاعب" aria-label="اسم اللاعب" autocomplete="off" enterkeyhint="done">
+      <button>ضيف لاعب</button>
+    </form>
+    ${known.length ? `<div class="chips" aria-label="أسماء من ألعاب سابقة">${known.map(n =>
+      `<button data-act="player-known" data-name="${esc(n)}">+ ${esc(n)}</button>`).join("")}</div>` : ""}
+
+    ${played && rows.length ? `<h2>الجولات</h2>
+      <p class="muted">اضغط على رقم الجولة لتعدلها أو تحذفها.</p>
+      <div class="scroll"><table>
+        <thead><tr><th>الجولة</th>${g.players.map(p => `<th style="--c:${color(g, p)}">${esc(p.name)}</th>`).join("")}</tr></thead>
+        <tbody>${g.rounds.map((r, i) => `<tr>
+          <th><button data-act="round-edit" data-id="${r.id}" aria-label="تعديل الجولة ${i + 1}">${i + 1}</button></th>
+          ${g.players.map(p => `<td>${p.id in r.scores ? num(r.scores[p.id]) : "–"}</td>`).join("")}</tr>`).reverse().join("")}</tbody>
+        <tfoot><tr><th>المجموع</th>${g.players.map(p => `<td>${num(total(g, p))}</td>`).join("")}</tr></tfoot>
+      </table></div>` : ""}
+    ${rows.length ? `<div class="bar"><button class="primary" data-act="round-new">سجّل جولة</button></div>` : ""}`;
+}
+
+/* ---------- النوافذ ---------- */
+let onSubmit = null;
+function openDialog(title, body, submitText, handler, extra = "") {
+  dlg.innerHTML = `<form data-form="dialog" novalidate><h2 id="dlgTitle">${title}</h2>${body}
+    <p class="error" role="alert"></p>
+    <div class="actions"><button class="primary">${submitText}</button>
+    <button type="button" data-act="close">إلغاء</button></div>${extra}</form>`;
+  onSubmit = handler;
+  if (!dlg.open) dlg.showModal();
+}
+const fail = text => { dlg.querySelector(".error").textContent = text; };
+function commit() { save(); dlg.close(); render(); }
+function confirmDialog(title, text, button, action) {
+  openDialog(title, `<p>${text}</p>`, button, action);
+}
+
+function gameDialog(g) {
+  openDialog(g ? "إعدادات اللعبة" : "لعبة جديدة", `
+    <label for="gName">اسم اللعبة</label>
+    <input id="gName" name="name" maxlength="40" value="${g ? esc(g.name) : ""}" placeholder="مثلاً: أونو" autocomplete="off">
+    <label for="gLow">مين بيربح؟</label>
+    <select id="gLow" name="low"><option value="">الأكتر نقاط</option><option value="1" ${g?.low ? "selected" : ""}>الأقل نقاط</option></select>
+    <label for="gTarget">اللعبة بتخلص عند كم نقطة؟ (اختياري)</label>
+    <input id="gTarget" name="target" inputmode="decimal" value="${g?.target || ""}" placeholder="مثلاً: 500" autocomplete="off">`,
+    g ? "احفظ" : "ضيف اللعبة",
+    f => {
+      const name = f.get("name").trim();
+      const target = parseScore(f.get("target"));
+      if (!name) return fail("اكتب اسم اللعبة.");
+      if (target === null || target < 0) return fail("عدد النقاط لازم يكون رقم أكبر من صفر، أو اتركه فاضي.");
+      const values = { name, low: !!f.get("low"), target: target || null };
+      if (g) { Object.assign(g, values); return commit(); }
+      const created = { id: uid(), ...values, players: [], rounds: [] };
+      games.unshift(created);
+      save(); dlg.close(); location.hash = created.id;
+    },
+    g ? `<div class="actions">${g.rounds.length ? `<button type="button" data-act="game-reset">صفّر النتائج</button>` : ""}
+      <button type="button" class="danger" data-act="game-delete">احذف اللعبة</button></div>` : "");
+}
+
+function addPlayer(g, raw) {
+  const name = raw.trim();
+  if (!name) return;
+  if (g.players.some(p => p.name === name)) return warn(`${name} موجود باللعبة من قبل.`);
+  const taken = g.players.map(p => p.color);
+  const free = COLORS.findIndex((_, i) => !taken.includes(i));
+  g.players.push({ id: uid(), name, color: free < 0 ? g.players.length % COLORS.length : free });
+  save(); render();
+}
+
+function playerDialog(g, p) {
+  openDialog("تعديل اللاعب", `<label for="pName">الاسم</label>
+    <input id="pName" name="name" maxlength="30" value="${esc(p.name)}" autocomplete="off">`, "احفظ",
+    f => {
+      const name = f.get("name").trim();
+      if (!name) return fail("اكتب اسم اللاعب.");
+      if (g.players.some(x => x !== p && x.name === name)) return fail("في لاعب تاني بنفس الاسم.");
+      p.name = name; commit();
+    },
+    `<div class="actions"><button type="button" class="danger" data-act="player-delete" data-id="${p.id}">احذف اللاعب</button></div>`);
+}
+
+function roundDialog(g, r) {
+  const n = r ? g.rounds.indexOf(r) + 1 : g.rounds.length + 1;
+  openDialog(`الجولة ${n}`, `<p class="muted">الخانة الفاضية بتنحسب صفر. زر ± بيخلي الرقم بالناقص.</p>
+    ${g.players.map(p => `<div class="row" style="--c:${color(g, p)}">
+      <label for="s-${p.id}">${esc(p.name)}</label>
+      <button type="button" data-act="sign" data-for="s-${p.id}" aria-label="بدّل الإشارة لـ ${esc(p.name)}">±</button>
+      <input id="s-${p.id}" name="${p.id}" inputmode="decimal" maxlength="9" placeholder="0" autocomplete="off" value="${r?.scores[p.id] ?? ""}">
+    </div>`).join("")}`, "احفظ الجولة",
+    f => {
+      const scores = {};
+      for (const p of g.players) {
+        const v = parseScore(f.get(p.id));
+        if (v === null) { document.getElementById(`s-${p.id}`).focus(); return fail(`نتيجة ${p.name} لازم تكون رقم.`); }
+        scores[p.id] = v;
+      }
+      if (!r && [...f.values()].every(v => !v.trim())) return fail("اكتب نتيجة لاعب واحد على الأقل.");
+      if (r) r.scores = scores; else g.rounds.push({ id: uid(), scores });
+      commit();
+    },
+    r ? `<div class="actions"><button type="button" class="danger" data-act="round-delete" data-id="${r.id}">احذف الجولة</button></div>` : "");
+  dlg.querySelector("input").focus();
+}
+
+/* ---------- الأحداث ---------- */
+const actions = {
+  open: (g, d) => { location.hash = d.id; },
+  home: () => { location.hash = ""; },
+  close: () => dlg.close(),
+  "game-new": () => gameDialog(null),
+  "game-edit": g => gameDialog(g),
+  "game-reset": g => confirmDialog("تصفير النتائج", "كل الجولات رح تنحذف، واللعيبة بضلوا.", "صفّر النتائج",
+    () => { g.rounds = []; commit(); }),
+  "game-delete": g => confirmDialog("حذف اللعبة", `رح تنحذف ${esc(g.name)} مع كل نتائجها، وما بترجع.`, "احذف اللعبة",
+    () => { games = games.filter(x => x !== g); save(); dlg.close(); location.hash = ""; }),
+  "player-known": (g, d) => addPlayer(g, d.name),
+  "player-edit": (g, d) => playerDialog(g, g.players.find(p => p.id === d.id)),
+  "player-delete": (g, d) => {
+    const p = g.players.find(x => x.id === d.id);
+    confirmDialog("حذف اللاعب", `رح ينحذف ${esc(p.name)} مع كل نتائجه بهاي اللعبة.`, "احذف اللاعب", () => {
+      g.players = g.players.filter(x => x !== p);
+      g.rounds.forEach(r => delete r.scores[p.id]);
+      g.rounds = g.rounds.filter(r => Object.keys(r.scores).length);
+      commit();
+    });
+  },
+  "round-new": g => roundDialog(g, null),
+  "round-edit": (g, d) => roundDialog(g, g.rounds.find(r => r.id === d.id)),
+  "round-delete": (g, d) => confirmDialog("حذف الجولة", "نتائج هالجولة رح تنشال من المجموع.", "احذف الجولة",
+    () => { g.rounds = g.rounds.filter(r => r.id !== d.id); commit(); }),
+  sign: (g, d) => {
+    const input = document.getElementById(d.for);
+    const v = input.value.trim();
+    input.value = /^[-−]/.test(v) ? v.slice(1) : "-" + v;
+    input.focus();
+  }
+};
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]");
+  if (b) actions[b.dataset.act](current(), b.dataset);
+});
+document.addEventListener("submit", e => {
+  e.preventDefault();
+  const data = new FormData(e.target);
+  if (e.target.dataset.form === "dialog") return onSubmit(data);
+  addPlayer(current(), data.get("name"));
+  app.querySelector('[data-form="player-add"] input').focus();
+});
+addEventListener("hashchange", () => { if (dlg.open) dlg.close(); warn(""); render(); scrollTo(0, 0); });
+
+render();
+</script>
+</body>
+</html>
