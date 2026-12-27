@@ -84,6 +84,24 @@ dialog h2 { margin: 0 0 8px; }
 .error { color: var(--danger); min-height: 1.6em; }
 .actions { display: flex; gap: 8px; margin-top: 8px; }
 .actions .primary { flex: 1; }
+.types { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.types button { background: var(--c); color: #fff; border: 0; min-height: 92px; padding: 12px 14px; text-align: start; }
+.types b { display: block; font: 400 1.5rem/1.3 var(--display); }
+.types span { font-size: .9rem; }
+.names { display: block; overflow-wrap: anywhere; }
+.kingdom { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px; margin-top: 16px; }
+.field { font-weight: 600; margin: 16px 0 6px; }
+.field[style] { border-inline-start: 6px solid var(--c); padding-inline-start: 10px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.four, .picks { display: grid; gap: 8px; }
+.chips button[aria-pressed=true] { background: var(--action); color: var(--on-action); border-color: var(--action); }
+.picks button { display: flex; justify-content: space-between; border: 2px solid var(--c); font-weight: 600; }
+.picks button[aria-pressed=true] { background: var(--c); color: #fff; }
+.row.two { grid-template-columns: minmax(0, 1fr) 110px; }
+.check { display: flex; align-items: center; gap: 10px; font-weight: 400; }
+.check input { width: 22px; min-height: 22px; flex: none; }
+tbody th button { padding: 4px 10px; line-height: 1.3; }
+tbody th small { display: block; font-weight: 400; }
 #notice { max-width: 640px; margin: 0 auto; padding: 12px 16px 0; color: var(--danger); }
 </style>
 </head>
@@ -119,14 +137,46 @@ addEventListener("storage", e => {
   if (e.key === KEY || e.key === null) { games = load(); if (dlg.open) dlg.close(); render(); }
 });
 
+/* ---------- أنواع الألعاب ---------- */
+// fixed: أربع لعيبة (1 و3 شركاء ضد 2 و4 إذا في شراكة)
+const TYPES = {
+  uno:      { name: "أونو", note: "الأكتر نقاط بيربح", target: 500 },
+  conquian: { name: "كونكان", note: "الأقل نقاط بيربح", low: true },
+  t41:      { name: "طرنيب 41", note: "شراكة، لكل لاعب نقاطه", target: 41, fixed: true, pairs: true },
+  t61:      { name: "طرنيب 61", note: "شراكة، نقاط للفريق", target: 61, fixed: true, pairs: true, byTeam: true },
+  trix:     { name: "تريكس", note: "كل لاعب لحاله", fixed: true, trix: true },
+  trix2:    { name: "تريكس شراكة", note: "فريقين", fixed: true, pairs: true, trix: true, teamTotal: true }
+};
+const typeOf = g => TYPES[g.type] || {};
+
+const KINDS = {
+  king:     { name: "ختيار الكبة", points: -75 },
+  queens:   { name: "بنات", points: -25, count: 4, ask: "كم بنت أكل كل لاعب؟" },
+  diamonds: { name: "ديناري", points: -10, count: 13, ask: "كم ورقة ديناري أكل كل لاعب؟" },
+  tricks:   { name: "لطوش", points: -15, count: 13, ask: "كم لطشة أكل كل لاعب؟" },
+  trix:     { name: "تريكس", places: [200, 150, 100, 50] }
+};
+const KIND_IDS = Object.keys(KINDS);
+const TRIX_ROUNDS = 20;
+
 /* ---------- أدوات ---------- */
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const round2 = n => Math.round(n * 100) / 100;
 const num = n => `<span class="num">${n}</span>`;
 const current = () => games.find(g => g.id === location.hash.slice(1));
-const color = (g, p) => COLORS[(p.color ?? g.players.indexOf(p)) % COLORS.length];
-const total = (g, p) => round2(g.rounds.reduce((sum, r) => sum + (r.scores[p.id] || 0), 0));
+const total = (g, u) => round2(g.rounds.reduce((sum, r) => sum + (r.scores[u.id] || 0), 0));
+const partner = (g, p) => g.players[(g.players.indexOf(p) + 2) % 4];
+const teams = g => [0, 1].map(i => ({
+  id: `t${i}`, name: `${g.players[i].name} و ${g.players[i + 2].name}`, members: [g.players[i], g.players[i + 2]]
+}));
+// أصحاب النتائج بكل جولة: لعيبة، أو فريقين بطرنيب 61
+const units = g => typeOf(g).byTeam ? teams(g) : g.players;
+function color(g, u) {
+  const i = units(g).indexOf(u);
+  if (u.members) return COLORS[Number(u.id.slice(1))];
+  return COLORS[(typeOf(g).pairs ? i % 2 : u.color ?? i) % COLORS.length];
+}
 
 // بيقبل الأرقام العربية والإنجليزية. الفاضي = 0، والغلط = null
 function parseScore(text) {
@@ -142,15 +192,28 @@ function countText(n, one, two, few, many) {
   if (n === 2) return two;
   return `${n} ${n % 100 >= 3 && n % 100 <= 10 ? few : many}`;
 }
-const playersText = n => n ? countText(n, "لاعب واحد", "لاعبين", "لعيبة", "لاعب") : "بدون لعيبة";
 const roundsText = n => n ? countText(n, "جولة وحدة", "جولتين", "جولات", "جولة") : "بدون جولات";
 
 function standings(g) {
-  const rows = g.players.map(p => ({ p, total: total(g, p) }));
-  rows.sort((a, b) => g.low ? a.total - b.total : b.total - a.total);
-  rows.forEach(r => r.rank = rows.findIndex(x => x.total === r.total) + 1);
-  return rows;
+  const list = typeOf(g).teamTotal
+    ? teams(g).map(u => ({ u, total: round2(u.members.reduce((s, p) => s + total(g, p), 0)) }))
+    : units(g).map(u => ({ u, total: total(g, u) }));
+  list.sort((a, b) => g.low ? a.total - b.total : b.total - a.total);
+  list.forEach(r => r.rank = list.findIndex(x => x.total === r.total) + 1);
+  return list;
 }
+// أسماء الفايزين إذا خلصت اللعبة، وإلا null
+function winners(g, rows) {
+  if (!g.rounds.length || !rows.length) return null;
+  if (g.type === "t41") {
+    // لازم لاعب يوصل 41 وشريكه يكون فوق الصفر
+    const won = teams(g).filter(t => t.members.some(p => total(g, p) >= g.target && total(g, partner(g, p)) > 0));
+    return won.length ? won.map(t => t.name) : null;
+  }
+  const done = typeOf(g).trix ? g.rounds.length >= TRIX_ROUNDS : g.target && rows.some(r => r.total >= g.target);
+  return done ? rows.filter(r => r.rank === 1).map(r => r.u.name) : null;
+}
+const knownNames = () => [...new Set(games.flatMap(x => x.players.map(p => p.name)))];
 
 /* ---------- الشاشات ---------- */
 function render() {
@@ -161,54 +224,143 @@ function render() {
 
 function homeView() {
   return `<h1>دفتر النتائج</h1>
-    <p class="muted">أونو، طرنيب، تركس، أو أي لعبة تانية.</p>
-    <h2>الألعاب</h2>
-    ${games.length ? `<ul class="list">${games.map(g => `
+    <h2>اختار لعبة</h2>
+    <div class="types">${Object.entries(TYPES).map(([id, t], i) => `
+      <button style="--c:${COLORS[i]}" data-act="pick" data-type="${id}"><b>${t.name}</b><span>${t.note}</span></button>`).join("")}</div>
+    ${games.length ? `<h2>الألعاب المحفوظة</h2><ul class="list">${games.map(g => `
       <li><button class="game" data-act="open" data-id="${g.id}"><b>${esc(g.name)}</b>
-      <span class="muted">${playersText(g.players.length)}، ${roundsText(g.rounds.length)}</span></button></li>`).join("")}</ul>`
-      : `<p>لسا ما في ألعاب. ضيف أول لعبة من الزر تحت.</p>`}
-    <div class="bar"><button class="primary" data-act="game-new">ضيف لعبة</button></div>`;
+      ${g.players.length ? `<span class="names">${g.players.map(p => esc(p.name)).join("، ")}</span>` : ""}
+      <span class="muted">${roundsText(g.rounds.length)}${g.date ? `، ${num(new Date(g.date).toLocaleDateString("en-GB"))}` : ""}</span></button></li>`).join("")}</ul>` : ""}`;
 }
 
 function gameView(g) {
+  const t = typeOf(g);
   const rows = standings(g);
   const played = g.rounds.length > 0;
-  const done = played && g.target && rows.some(r => r.total >= g.target);
-  const leaders = rows.filter(r => r.rank === 1).map(r => esc(r.p.name));
+  const won = winners(g, rows);
+  const cols = units(g);
   const used = new Set(g.players.map(p => p.name));
-  const known = [...new Set(games.flatMap(x => x.players.map(p => p.name)))].filter(n => !used.has(n)).slice(0, 12);
+  const known = t.fixed ? [] : knownNames().filter(n => !used.has(n)).slice(0, 12);
+  const sub = u => t.teamTotal ? u.members.map(p => `${esc(p.name)} ${num(total(g, p))}`).join("، ")
+    : g.type === "t41" ? `مع ${esc(partner(g, u).name)}` : "";
 
   return `<div class="topbar">
       <button class="plain" data-act="home">→ كل الألعاب</button>
-      <button class="plain" data-act="game-edit">إعدادات اللعبة</button>
+      <button class="plain" data-act="game-edit">${t.fixed ? "الأسماء والإعدادات" : "إعدادات اللعبة"}</button>
     </div>
     <h1>${esc(g.name)}</h1>
-    <p class="muted">${g.low ? "الأقل نقاط بيربح" : "الأكتر نقاط بيربح"}${g.target ? `، واللعبة لحد ${num(g.target)}` : ""}</p>
-    ${done ? `<p class="win" role="status">${leaders.length > 1 ? "تعادل" : "الفوز"}: ${leaders.join(" و ")}</p>` : ""}
+    <p class="muted">${g.low ? "الأقل نقاط بيربح" : "الأكتر نقاط بيربح"}${g.target ? `، واللعبة لحد ${num(g.target)}` : ""}${t.trix ? `، ${num(`${g.rounds.length}/${TRIX_ROUNDS}`)} جولة` : ""}</p>
+    ${won ? `<p class="win" role="status">${won.length > 1 ? "تعادل" : "الفوز"}: ${won.map(esc).join(" / ")}</p>` : ""}
+    ${t.trix && !won ? kingdomView(g) : ""}
 
-    <h2>اللعيبة</h2>
+    <h2>${t.byTeam || t.teamTotal ? "الفرق" : "اللعيبة"}</h2>
     ${rows.length ? `<ul class="list">${rows.map(r => `
-      <li><button class="player" style="--c:${color(g, r.p)}" data-act="player-edit" data-id="${r.p.id}">
+      <li><button class="player" style="--c:${color(g, r.u)}" data-act="${t.fixed ? "game-edit" : "player-edit"}" data-id="${r.u.id}">
         <span class="rank">${played ? r.rank : ""}</span>
-        <span class="name">${esc(r.p.name)}</span>
+        <span class="name">${esc(r.u.name)}${sub(r.u) ? `<small>${sub(r.u)}</small>` : ""}</span>
         <span class="total num">${r.total}</span></button></li>`).join("")}</ul>` : `<p>ضيف أسماء اللعيبة لتبلشوا.</p>`}
-    <form class="inline" data-form="player-add" style="margin-top:10px">
+    ${t.fixed ? "" : `<form class="inline" data-form="player-add" style="margin-top:10px">
       <input name="name" maxlength="30" placeholder="اسم اللاعب" aria-label="اسم اللاعب" autocomplete="off" enterkeyhint="done">
       <button>ضيف لاعب</button>
-    </form>
+    </form>`}
     ${known.length ? `<div class="chips" aria-label="أسماء من ألعاب سابقة">${known.map(n =>
       `<button data-act="player-known" data-name="${esc(n)}">+ ${esc(n)}</button>`).join("")}</div>` : ""}
 
     ${played && rows.length ? `<h2>الجولات</h2>
       <p class="muted">اضغط على رقم الجولة لتعدلها أو تحذفها.</p>
       <div class="scroll"><table>
-        <thead><tr><th>الجولة</th>${g.players.map(p => `<th style="--c:${color(g, p)}">${esc(p.name)}</th>`).join("")}</tr></thead>
+        <thead><tr><th>الجولة</th>${cols.map(u => `<th style="--c:${color(g, u)}">${esc(u.name)}</th>`).join("")}</tr></thead>
         <tbody>${g.rounds.map((r, i) => `<tr>
-          <th><button data-act="round-edit" data-id="${r.id}" aria-label="تعديل الجولة ${i + 1}">${i + 1}</button></th>
-          ${g.players.map(p => `<td>${p.id in r.scores ? num(r.scores[p.id]) : "–"}</td>`).join("")}</tr>`).reverse().join("")}</tbody>
-        <tfoot><tr><th>المجموع</th>${g.players.map(p => `<td>${num(total(g, p))}</td>`).join("")}</tr></tfoot>
+          <th><button data-act="round-edit" data-id="${r.id}" aria-label="تعديل الجولة ${i + 1}">${i + 1}${r.kind ? `<small>${KINDS[r.kind].name}</small>` : ""}</button></th>
+          ${cols.map(u => `<td>${u.id in r.scores ? num(r.scores[u.id]) : "–"}</td>`).join("")}</tr>`).reverse().join("")}</tbody>
+        <tfoot><tr><th>المجموع</th>${cols.map(u => `<td>${num(total(g, u))}</td>`).join("")}</tr></tfoot>
       </table></div>` : ""}
-    ${rows.length ? `<div class="bar"><button class="primary" data-act="round-new">سجّل جولة</button></div>` : ""}`;
+    ${rows.length ? `<div class="bar">${won
+      ? `<button class="primary" data-act="rematch">لعبة جديدة بنفس اللعيبة</button>`
+      : `<button class="primary" data-act="round-new">سجّل جولة</button>`}</div>` : ""}`;
+}
+
+/* ---------- التريكس ---------- */
+// الطلبات الضايلة لصاحب المملكة (skip: الجولة اللي عم تتعدل)
+const kindsLeft = (g, pid, skip) =>
+  KIND_IDS.filter(k => !g.rounds.some(r => r !== skip && r.king === pid && r.kind === k));
+// نفس صاحب المملكة لحد ما يخلص طلباته، وبعدين اللي بعده بالدور
+function nextKing(g) {
+  const last = g.rounds.at(-1);
+  const start = last ? g.players.findIndex(p => p.id === last.king) : 0;
+  for (let i = 0; i < 4; i++) {
+    const p = g.players[(start + i) % 4];
+    if (kindsLeft(g, p.id).length) return p.id;
+  }
+}
+function kingdomView(g) {
+  const id = nextKing(g);
+  const p = g.players.find(x => x.id === id);
+  return `<p class="kingdom">مملكة <b>${esc(p.name)}</b><br><span class="muted">ضايل: ${kindsLeft(g, id).map(k => KINDS[k].name).join("، ")}</span></p>`;
+}
+
+let tx = null; // حالة نافذة جولة التريكس
+function trixDialog(g, r) {
+  const king = r ? r.king : nextKing(g);
+  tx = { g, r, king, kind: r ? r.kind : null, manual: !!r?.manual, vals: { ...r?.vals }, order: [...(r?.order || [])] };
+  drawTrix();
+}
+function drawTrix() {
+  const { g, r, king, kind, manual, vals, order } = tx;
+  const k = KINDS[kind];
+  const n = r ? g.rounds.indexOf(r) + 1 : g.rounds.length + 1;
+  const free = kindsLeft(g, king, r);
+  let body = `<label for="txKing">صاحب المملكة</label>
+    <select id="txKing" data-tx="king">${g.players.filter(p => kindsLeft(g, p.id, r).length).map(p =>
+      `<option value="${p.id}" ${p.id === king ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>
+    <p class="field">الطلب</p>
+    <div class="chips">${free.map(x => `<button type="button" data-act="tx-kind" data-kind="${x}" aria-pressed="${x === kind}">${KINDS[x].name}</button>`).join("")}</div>`;
+  if (k) {
+    if (manual) body += `<p class="field">اكتب نقاط كل لاعب</p>` + g.players.map(p => scoreRow(g, p, vals[p.id] ?? "")).join("");
+    else if (k.count) body += `<p class="field">${k.ask}</p>` + g.players.map(p => `<div class="row two" style="--c:${color(g, p)}">
+        <label for="s-${p.id}">${esc(p.name)}</label>
+        <input id="s-${p.id}" name="${p.id}" inputmode="numeric" maxlength="2" placeholder="0" autocomplete="off" value="${esc(vals[p.id] ?? "")}"></div>`).join("")
+        + `<p class="muted" id="txLeft" aria-live="polite"></p>`;
+    else body += `<p class="field">${k.places ? "اضغط على اللعيبة بترتيب ما خلصوا" : "مين أكل الختيار؟"}</p>
+      <div class="picks">${g.players.map(p => {
+        const at = order.indexOf(p.id);
+        return `<button type="button" style="--c:${color(g, p)}" data-act="tx-pick" data-id="${p.id}" aria-pressed="${at >= 0}">
+          <span>${esc(p.name)}</span><span>${at < 0 ? "" : num(k.places ? `${at + 1} (+${k.places[at]})` : k.points)}</span></button>`;
+      }).join("")}</div>`;
+    body += `<label class="check"><input type="checkbox" data-tx="manual" ${manual ? "checked" : ""}> اكتب النقاط بإيدي (مثلاً إذا في تدبيل)</label>`;
+  }
+  openDialog(`الجولة ${n}`, body, "احفظ الجولة", saveTrix,
+    r ? `<div class="actions"><button type="button" class="danger" data-act="round-delete" data-id="${r.id}">احذف الجولة</button></div>` : "");
+  showLeft();
+}
+const countSum = () => tx.g.players.reduce((s, p) => s + (parseScore(tx.vals[p.id] || "") || 0), 0);
+function showLeft() {
+  const el = document.getElementById("txLeft");
+  if (el) el.innerHTML = `المجموع ${num(`${countSum()}/${KINDS[tx.kind].count}`)}`;
+}
+function saveTrix() {
+  const { g, r, king, kind, manual, vals, order } = tx;
+  const k = KINDS[kind];
+  if (!k) return fail("اختار الطلب.");
+  const scores = {};
+  if (manual || k.count) {
+    if (manual && g.players.every(p => !(vals[p.id] || "").trim())) return fail("اكتب نتيجة لاعب واحد على الأقل.");
+    for (const p of g.players) {
+      const v = parseScore(vals[p.id] || "");
+      if (v === null || (!manual && (v < 0 || !Number.isInteger(v)))) return fail(`الرقم عند ${p.name} مش صحيح.`);
+      scores[p.id] = manual ? v : v * k.points || 0;
+    }
+    if (!manual && countSum() !== k.count) return fail(`المجموع لازم يكون ${k.count}، وهلأ هو ${countSum()}.`);
+  } else {
+    if (order.length !== (k.places ? 4 : 1)) return fail(k.places ? "رتّب اللعيبة الأربعة." : "اختار مين أكل الختيار.");
+    g.players.forEach(p => {
+      const at = order.indexOf(p.id);
+      scores[p.id] = at < 0 ? 0 : k.places ? k.places[at] : k.points;
+    });
+  }
+  const values = { king, kind, manual, vals: { ...vals }, order: [...order], scores };
+  if (r) Object.assign(r, values); else g.rounds.push({ id: uid(), ...values });
+  commit();
 }
 
 /* ---------- النوافذ ---------- */
@@ -227,28 +379,49 @@ function confirmDialog(title, text, button, action) {
   openDialog(title, `<p>${text}</p>`, button, action);
 }
 
+function createGame(type, players) {
+  const t = TYPES[type];
+  const g = { id: uid(), type, name: t.name, low: !!t.low, target: t.target || null, date: Date.now(), players, rounds: [] };
+  games.unshift(g);
+  save();
+  if (dlg.open) dlg.close();
+  location.hash = g.id;
+}
+
+// أسماء اللعيبة الأربعة، للألعاب يلي عددها ثابت
+function fourDialog(type, g) {
+  const t = TYPES[type];
+  const field = i => `<input name="p${i}" maxlength="30" list="known" value="${g ? esc(g.players[i].name) : ""}" placeholder="لاعب ${i + 1}" aria-label="لاعب ${i + 1}" autocomplete="off">`;
+  const body = (t.pairs
+    ? [0, 1].map(i => `<p class="field" style="--c:${COLORS[i]}">${i ? "الفريق التاني" : "الفريق الأول"}</p><div class="pair">${field(i)}${field(i + 2)}</div>`).join("")
+    : `<p class="field">اللعيبة حسب الدور</p><div class="four">${[0, 1, 2, 3].map(field).join("")}</div>`)
+    + (t.trix && t.pairs ? `<p class="muted">الدور: لاعب 1، 2، 3، 4.</p>` : "")
+    + `<datalist id="known">${knownNames().map(n => `<option value="${esc(n)}">`).join("")}</datalist>`;
+  openDialog(t.name, body, g ? "احفظ" : "ابدأ اللعبة", f => {
+    const names = [0, 1, 2, 3].map(i => f.get(`p${i}`).trim());
+    if (names.some(n => !n)) return fail("اكتب أسماء اللعيبة الأربعة.");
+    if (new Set(names).size < 4) return fail("في اسم مكرر.");
+    if (g) { g.players.forEach((p, i) => p.name = names[i]); return commit(); }
+    createGame(type, names.map((name, i) => ({ id: uid(), name, color: i })));
+  }, g ? manageButtons(g) : "");
+}
+const manageButtons = g => `<div class="actions">${g.rounds.length ? `<button type="button" data-act="game-reset">صفّر النتائج</button>` : ""}
+  <button type="button" class="danger" data-act="game-delete">احذف اللعبة</button></div>`;
+
 function gameDialog(g) {
-  openDialog(g ? "إعدادات اللعبة" : "لعبة جديدة", `
-    <label for="gName">اسم اللعبة</label>
-    <input id="gName" name="name" maxlength="40" value="${g ? esc(g.name) : ""}" placeholder="مثلاً: أونو" autocomplete="off">
+  if (typeOf(g).fixed) return fourDialog(g.type, g);
+  openDialog("إعدادات اللعبة", `
     <label for="gLow">مين بيربح؟</label>
-    <select id="gLow" name="low"><option value="">الأكتر نقاط</option><option value="1" ${g?.low ? "selected" : ""}>الأقل نقاط</option></select>
+    <select id="gLow" name="low"><option value="">الأكتر نقاط</option><option value="1" ${g.low ? "selected" : ""}>الأقل نقاط</option></select>
     <label for="gTarget">اللعبة بتخلص عند كم نقطة؟ (اختياري)</label>
-    <input id="gTarget" name="target" inputmode="decimal" value="${g?.target || ""}" placeholder="مثلاً: 500" autocomplete="off">`,
-    g ? "احفظ" : "ضيف اللعبة",
+    <input id="gTarget" name="target" inputmode="decimal" value="${g.target || ""}" placeholder="مثلاً: 500" autocomplete="off">`,
+    "احفظ",
     f => {
-      const name = f.get("name").trim();
       const target = parseScore(f.get("target"));
-      if (!name) return fail("اكتب اسم اللعبة.");
       if (target === null || target < 0) return fail("عدد النقاط لازم يكون رقم أكبر من صفر، أو اتركه فاضي.");
-      const values = { name, low: !!f.get("low"), target: target || null };
-      if (g) { Object.assign(g, values); return commit(); }
-      const created = { id: uid(), ...values, players: [], rounds: [] };
-      games.unshift(created);
-      save(); dlg.close(); location.hash = created.id;
-    },
-    g ? `<div class="actions">${g.rounds.length ? `<button type="button" data-act="game-reset">صفّر النتائج</button>` : ""}
-      <button type="button" class="danger" data-act="game-delete">احذف اللعبة</button></div>` : "");
+      Object.assign(g, { low: !!f.get("low"), target: target || null });
+      commit();
+    }, manageButtons(g));
 }
 
 function addPlayer(g, raw) {
@@ -273,22 +446,26 @@ function playerDialog(g, p) {
     `<div class="actions"><button type="button" class="danger" data-act="player-delete" data-id="${p.id}">احذف اللاعب</button></div>`);
 }
 
+const scoreRow = (g, u, value) => `<div class="row" style="--c:${color(g, u)}">
+  <label for="s-${u.id}">${esc(u.name)}</label>
+  <button type="button" data-act="sign" data-for="s-${u.id}" aria-label="بدّل الإشارة لـ ${esc(u.name)}">±</button>
+  <input id="s-${u.id}" name="${u.id}" inputmode="decimal" maxlength="9" placeholder="0" autocomplete="off" value="${esc(value)}">
+</div>`;
+
 function roundDialog(g, r) {
+  if (typeOf(g).trix) return trixDialog(g, r);
+  const list = units(g);
   const n = r ? g.rounds.indexOf(r) + 1 : g.rounds.length + 1;
   openDialog(`الجولة ${n}`, `<p class="muted">الخانة الفاضية بتنحسب صفر. زر ± بيخلي الرقم بالناقص.</p>
-    ${g.players.map(p => `<div class="row" style="--c:${color(g, p)}">
-      <label for="s-${p.id}">${esc(p.name)}</label>
-      <button type="button" data-act="sign" data-for="s-${p.id}" aria-label="بدّل الإشارة لـ ${esc(p.name)}">±</button>
-      <input id="s-${p.id}" name="${p.id}" inputmode="decimal" maxlength="9" placeholder="0" autocomplete="off" value="${r?.scores[p.id] ?? ""}">
-    </div>`).join("")}`, "احفظ الجولة",
+    ${list.map(u => scoreRow(g, u, r?.scores[u.id] ?? "")).join("")}`, "احفظ الجولة",
     f => {
       const scores = {};
-      for (const p of g.players) {
-        const v = parseScore(f.get(p.id));
-        if (v === null) { document.getElementById(`s-${p.id}`).focus(); return fail(`نتيجة ${p.name} لازم تكون رقم.`); }
-        scores[p.id] = v;
+      for (const u of list) {
+        const v = parseScore(f.get(u.id));
+        if (v === null) { document.getElementById(`s-${u.id}`).focus(); return fail(`نتيجة ${u.name} لازم تكون رقم.`); }
+        scores[u.id] = v;
       }
-      if (!r && [...f.values()].every(v => !v.trim())) return fail("اكتب نتيجة لاعب واحد على الأقل.");
+      if (!r && [...f.values()].every(v => !v.trim())) return fail("اكتب نتيجة واحدة على الأقل.");
       if (r) r.scores = scores; else g.rounds.push({ id: uid(), scores });
       commit();
     },
@@ -301,7 +478,12 @@ const actions = {
   open: (g, d) => { location.hash = d.id; },
   home: () => { location.hash = ""; },
   close: () => dlg.close(),
-  "game-new": () => gameDialog(null),
+  pick: (g, d) => TYPES[d.type].fixed ? fourDialog(d.type) : createGame(d.type, []),
+  rematch: g => {
+    const players = g.players.map(p => ({ ...p, id: uid() }));
+    const copy = { ...g, id: uid(), date: Date.now(), players, rounds: [] };
+    games.unshift(copy); save(); location.hash = copy.id;
+  },
   "game-edit": g => gameDialog(g),
   "game-reset": g => confirmDialog("تصفير النتائج", "كل الجولات رح تنحذف، واللعيبة بضلوا.", "صفّر النتائج",
     () => { g.rounds = []; commit(); }),
@@ -322,16 +504,48 @@ const actions = {
   "round-edit": (g, d) => roundDialog(g, g.rounds.find(r => r.id === d.id)),
   "round-delete": (g, d) => confirmDialog("حذف الجولة", "نتائج هالجولة رح تنشال من المجموع.", "احذف الجولة",
     () => { g.rounds = g.rounds.filter(r => r.id !== d.id); commit(); }),
+  "tx-kind": (g, d) => {
+    if (tx.kind !== d.kind) Object.assign(tx, { kind: d.kind, vals: {}, order: [] });
+    drawTrix();
+  },
+  "tx-pick": (g, d) => {
+    if (!KINDS[tx.kind].places) tx.order = [d.id];
+    else {
+      const at = tx.order.indexOf(d.id);
+      if (at >= 0) tx.order = tx.order.slice(0, at);
+      else {
+        tx.order.push(d.id);
+        // الرابع بينعرف لحاله
+        if (tx.order.length === 3) tx.order.push(tx.g.players.find(p => !tx.order.includes(p.id)).id);
+      }
+    }
+    drawTrix();
+  },
   sign: (g, d) => {
     const input = document.getElementById(d.for);
     const v = input.value.trim();
     input.value = /^[-−]/.test(v) ? v.slice(1) : "-" + v;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
     input.focus();
   }
 };
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]");
   if (b) actions[b.dataset.act](current(), b.dataset);
+});
+dlg.addEventListener("close", () => { tx = null; });
+dlg.addEventListener("input", e => {
+  if (tx && e.target.name) { tx.vals[e.target.name] = e.target.value; showLeft(); }
+});
+dlg.addEventListener("change", e => {
+  const what = e.target.dataset.tx;
+  if (!tx || !what) return;
+  if (what === "manual") Object.assign(tx, { manual: e.target.checked, vals: {} });
+  else {
+    tx.king = e.target.value;
+    if (!kindsLeft(tx.g, tx.king, tx.r).includes(tx.kind)) Object.assign(tx, { kind: null, vals: {}, order: [] });
+  }
+  drawTrix();
 });
 document.addEventListener("submit", e => {
   e.preventDefault();
@@ -340,7 +554,16 @@ document.addEventListener("submit", e => {
   addPlayer(current(), data.get("name"));
   app.querySelector('[data-form="player-add"] input').focus();
 });
-addEventListener("hashchange", () => { if (dlg.open) dlg.close(); warn(""); render(); scrollTo(0, 0); });
+addEventListener("hashchange", () => {
+  if (dlg.open) dlg.close();
+  warn("");
+  // لعبة انفتحت وما انضاف إلها حدا ما منخليها بالقائمة
+  if (!current() && games.some(g => g.type && !g.players.length)) {
+    games = games.filter(g => !g.type || g.players.length);
+    save();
+  }
+  render(); scrollTo(0, 0);
+});
 
 render();
 </script>
