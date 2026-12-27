@@ -97,6 +97,12 @@ dialog h2 { margin: 0 0 8px; }
 .picks button { display: flex; justify-content: space-between; border: 2px solid var(--c); font-weight: 600; }
 .picks button[aria-pressed=true] { background: var(--c); color: #fff; }
 .row.two { grid-template-columns: minmax(0, 1fr) 110px; }
+.cx { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 52px); gap: 8px 6px; align-items: center; }
+.cx .head { text-align: center; font-size: .85rem; line-height: 1.4; align-self: start; }
+.cx .who { font-weight: 600; overflow-wrap: anywhere; line-height: 1.3; border-inline-start: 6px solid var(--c); padding-inline-start: 8px; }
+.cx input { text-align: center; direction: ltr; padding: 8px 2px; }
+.cx button { padding: 0; font-size: 1.2rem; }
+.cx button[aria-pressed=true] { background: var(--action); color: var(--on-action); }
 .check { display: flex; align-items: center; gap: 10px; font-weight: 400; }
 .check input { width: 22px; min-height: 22px; flex: none; }
 tbody th button { padding: 4px 10px; line-height: 1.3; }
@@ -144,7 +150,9 @@ const TYPES = {
   t41:      { name: "طرنيب 41", target: 41, fixed: true, pairs: true },
   t61:      { name: "طرنيب 61", target: 61, fixed: true, pairs: true, byTeam: true },
   trix:     { name: "تريكس", fixed: true, trix: true },
-  trix2:    { name: "تريكس شراكة", fixed: true, pairs: true, trix: true, teamTotal: true }
+  trix2:    { name: "تريكس شراكة", fixed: true, pairs: true, trix: true, teamTotal: true },
+  complex:  { name: "كومبليكس", fixed: true, trix: true, kinds: ["complex", "trix"] },
+  complex2: { name: "كومبليكس شراكة", fixed: true, pairs: true, trix: true, teamTotal: true, kinds: ["complex", "trix"] }
 };
 const typeOf = g => TYPES[g.type] || {};
 
@@ -153,10 +161,13 @@ const KINDS = {
   queens:   { name: "بنات", points: -25, count: 4, ask: "كم بنت أكل كل لاعب؟" },
   diamonds: { name: "ديناري", points: -10, count: 13, ask: "كم ورقة ديناري أكل كل لاعب؟" },
   tricks:   { name: "لطوش", points: -15, count: 13, ask: "كم لطشة أكل كل لاعب؟" },
-  trix:     { name: "تريكس", places: [200, 150, 100, 50] }
+  trix:     { name: "تريكس", places: [200, 150, 100, 50] },
+  complex:  { name: "كومبليكس", parts: ["tricks", "diamonds", "queens"] }
 };
-const KIND_IDS = Object.keys(KINDS);
-const TRIX_ROUNDS = 20;
+const TRIX_KINDS = ["king", "queens", "diamonds", "tricks", "trix"];
+const kindsOf = g => typeOf(g).kinds || TRIX_KINDS;
+const trixRounds = g => kindsOf(g).length * 4;
+const QUEENS = { h: "بنت الكبة ♥", s: "بنت البستوني ♠", d: "بنت الديناري ♦", c: "بنت السباتي ♣" };
 
 /* ---------- أدوات ---------- */
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -209,7 +220,7 @@ function winners(g, rows) {
     const won = teams(g).filter(t => t.members.some(p => total(g, p) >= g.target && total(g, partner(g, p)) > 0));
     return won.length ? won.map(t => t.name) : null;
   }
-  const done = typeOf(g).trix ? g.rounds.length >= TRIX_ROUNDS : g.target && rows.some(r => r.total >= g.target);
+  const done = typeOf(g).trix ? g.rounds.length >= trixRounds(g) : g.target && rows.some(r => r.total >= g.target);
   return done ? rows.filter(r => r.rank === 1).map(r => r.u.name) : null;
 }
 const knownNames = () => [...new Set(games.flatMap(x => x.players.map(p => p.name)))];
@@ -248,7 +259,7 @@ function gameView(g) {
       <button class="plain" data-act="game-edit">${t.fixed ? "الأسماء والإعدادات" : "إعدادات اللعبة"}</button>
     </div>
     <h1>${esc(g.name)}</h1>
-    <p class="muted">${g.low ? "الأقل نقاط بيربح" : "الأكتر نقاط بيربح"}${g.target ? `، واللعبة لحد ${num(g.target)}` : ""}${t.trix ? `، ${num(`${g.rounds.length}/${TRIX_ROUNDS}`)} جولة` : ""}</p>
+    <p class="muted">${g.low ? "الأقل نقاط بيربح" : "الأكتر نقاط بيربح"}${g.target ? `، واللعبة لحد ${num(g.target)}` : ""}${t.trix ? `، ${num(`${g.rounds.length}/${trixRounds(g)}`)} جولة` : ""}</p>
     ${won ? `<p class="win" role="status">${won.length > 1 ? "تعادل" : "الفوز"}: ${won.map(esc).join(" / ")}</p>` : ""}
     ${t.trix && !won ? kingdomView(g) : ""}
 
@@ -282,7 +293,7 @@ function gameView(g) {
 /* ---------- التريكس ---------- */
 // الطلبات الضايلة لصاحب المملكة (skip: الجولة اللي عم تتعدل)
 const kindsLeft = (g, pid, skip) =>
-  KIND_IDS.filter(k => !g.rounds.some(r => r !== skip && r.king === pid && r.kind === k));
+  kindsOf(g).filter(k => !g.rounds.some(r => r !== skip && r.king === pid && r.kind === k));
 // نفس صاحب المملكة لحد ما يخلص طلباته، وبعدين اللي بعده بالدور
 function nextKing(g) {
   const last = g.rounds.at(-1);
@@ -301,7 +312,7 @@ function kingdomView(g) {
 let tx = null; // حالة نافذة جولة التريكس
 function trixDialog(g, r) {
   const king = r ? r.king : nextKing(g);
-  tx = { g, r, king, kind: r ? r.kind : null, manual: !!r?.manual, vals: { ...r?.vals }, order: [...(r?.order || [])] };
+  tx = { g, r, king, kind: r ? r.kind : null, manual: !!r?.manual, doubled: !!r?.doubled, vals: { ...r?.vals }, order: [...(r?.order || [])] };
   drawTrix();
 }
 function drawTrix() {
@@ -316,6 +327,7 @@ function drawTrix() {
     <div class="chips">${free.map(x => `<button type="button" data-act="tx-kind" data-kind="${x}" aria-pressed="${x === kind}">${KINDS[x].name}</button>`).join("")}</div>`;
   if (k) {
     if (manual) body += `<p class="field">اكتب نقاط كل لاعب</p>` + g.players.map(p => scoreRow(g, p, vals[p.id] ?? "")).join("");
+    else if (k.parts) body += complexFields();
     else if (k.count) body += `<p class="field">${k.ask}</p>` + g.players.map(p => `<div class="row two" style="--c:${color(g, p)}">
         <label for="s-${p.id}">${esc(p.name)}</label>
         <input id="s-${p.id}" name="${p.id}" inputmode="numeric" maxlength="2" placeholder="0" autocomplete="off" value="${esc(vals[p.id] ?? "")}"></div>`).join("")
@@ -326,23 +338,80 @@ function drawTrix() {
         return `<button type="button" style="--c:${color(g, p)}" data-act="tx-pick" data-id="${p.id}" aria-pressed="${at >= 0}">
           <span>${esc(p.name)}</span><span>${at < 0 ? "" : num(k.places ? `${at + 1} (+${k.places[at]})` : k.points)}</span></button>`;
       }).join("")}</div>`;
-    body += `<label class="check"><input type="checkbox" data-tx="manual" ${manual ? "checked" : ""}> اكتب النقاط بإيدي (مثلاً إذا في تدبيل)</label>`;
+    body += `<label class="check"><input type="checkbox" data-tx="manual" ${manual ? "checked" : ""}> اكتب النقاط بإيدي ${k.parts ? "" : "(مثلاً إذا في تدبيل)"}</label>`;
   }
   openDialog(`الجولة ${n}`, body, "احفظ الجولة", saveTrix,
     r ? `<div class="actions"><button type="button" class="danger" data-act="round-delete" data-id="${r.id}">احذف الجولة</button></div>` : "");
   showLeft();
 }
+// كومبليكس: لطوش وديناري وبنات وختيار بجدول واحد، ومعهم التدبيل إذا في
+function complexFields() {
+  const { g, vals, order, doubled } = tx;
+  const parts = KINDS.complex.parts;
+  const pick = (name, label, empty) => `<select name="${name}" aria-label="${label}"><option value="">${empty}</option>${g.players.map(p =>
+    `<option value="${p.id}" ${vals[name] === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>`;
+  return `<p class="field">شو أكل كل لاعب؟</p>
+    <div class="cx"><span></span>${parts.map(x => `<span class="head">${KINDS[x].name}<br><span id="sum-${x}"></span></span>`).join("")}<span class="head">ختيار</span>
+    ${g.players.map(p => `<span class="who" style="--c:${color(g, p)}">${esc(p.name)}</span>
+      ${parts.map(x => `<input name="${p.id}:${x}" inputmode="numeric" maxlength="2" placeholder="0" autocomplete="off" aria-label="${KINDS[x].name}، ${esc(p.name)}" value="${esc(vals[`${p.id}:${x}`] ?? "")}">`).join("")}
+      <button type="button" data-act="tx-pick" data-id="${p.id}" aria-pressed="${order[0] === p.id}" aria-label="${esc(p.name)} أكل الختيار">${order[0] === p.id ? "✓" : ""}</button>`).join("")}</div>
+    <label class="check"><input type="checkbox" data-tx="doubled" ${doubled ? "checked" : ""}> في تدبيل</label>
+    ${doubled ? `<p class="muted">اللي أكل الورقة بينخصم منه الضعف، واللي دبّلها بياخد قيمتها.</p>
+      <p class="field">ختيار الكبة</p>${pick("k_by", "مين دبّل الختيار", "مش مدبّل")}
+      ${Object.entries(QUEENS).map(([q, name]) => `<p class="field">${name}</p><div class="pair">
+        ${pick(`${q}_by`, `مين دبّل ${name}`, "مش مدبّلة")}${pick(`${q}_ate`, `مين أكل ${name}`, "مين أكلها؟")}</div>`).join("")}` : ""}`;
+}
+// بيرجع نقاط كل لاعب، أو نص الغلط
+function complexScores() {
+  const { g, vals, order, doubled } = tx;
+  const scores = {}, queens = {};
+  for (const p of g.players) {
+    const n = {};
+    for (const x of KINDS.complex.parts) {
+      n[x] = parseScore(vals[`${p.id}:${x}`] || "");
+      if (n[x] === null || n[x] < 0 || !Number.isInteger(n[x])) return `رقم ${KINDS[x].name} عند ${p.name} مش صحيح.`;
+    }
+    if (!n.tricks && (n.diamonds || n.queens || order[0] === p.id)) return `${p.name} ما أكل ولا لطشة، فما بصير يكون عنده ورق.`;
+    queens[p.id] = n.queens;
+    scores[p.id] = KINDS.complex.parts.reduce((s, x) => s + n[x] * KINDS[x].points, 0);
+  }
+  for (const x of KINDS.complex.parts) {
+    if (partSum(x) !== KINDS[x].count) return `مجموع ال${KINDS[x].name} لازم يكون ${KINDS[x].count}، وهلأ هو ${partSum(x)}.`;
+  }
+  if (!order.length) return "اختار مين أكل الختيار.";
+  scores[order[0]] += KINDS.king.points;
+  if (doubled) {
+    const move = (ate, by, points) => { scores[ate] += points; scores[by] -= points; };
+    if (vals.k_by) move(order[0], vals.k_by, KINDS.king.points);
+    for (const [q, name] of Object.entries(QUEENS)) {
+      const by = vals[`${q}_by`], ate = vals[`${q}_ate`];
+      if (!by) continue;
+      if (!ate) return `اختار مين أكل ${name}.`;
+      if (--queens[ate] < 0) return `عدد البنات عند ${g.players.find(p => p.id === ate).name} أقل من البنات المدبّلة يلي أكلها.`;
+      move(ate, by, KINDS.queens.points);
+    }
+  }
+  return scores;
+}
+const partSum = x => tx.g.players.reduce((s, p) => s + (parseScore(tx.vals[`${p.id}:${x}`] || "") || 0), 0);
 const countSum = () => tx.g.players.reduce((s, p) => s + (parseScore(tx.vals[p.id] || "") || 0), 0);
 function showLeft() {
   const el = document.getElementById("txLeft");
   if (el) el.innerHTML = `المجموع ${num(`${countSum()}/${KINDS[tx.kind].count}`)}`;
+  for (const x of KINDS.complex.parts) {
+    const sum = document.getElementById(`sum-${x}`);
+    if (sum) sum.innerHTML = num(`${partSum(x)}/${KINDS[x].count}`);
+  }
 }
 function saveTrix() {
-  const { g, r, king, kind, manual, vals, order } = tx;
+  const { g, r, king, kind, manual, doubled, vals, order } = tx;
   const k = KINDS[kind];
   if (!k) return fail("اختار الطلب.");
-  const scores = {};
-  if (manual || k.count) {
+  let scores = {};
+  if (k.parts && !manual) {
+    scores = complexScores();
+    if (typeof scores === "string") return fail(scores);
+  } else if (manual || k.count) {
     if (manual && g.players.every(p => !(vals[p.id] || "").trim())) return fail("اكتب نتيجة لاعب واحد على الأقل.");
     for (const p of g.players) {
       const v = parseScore(vals[p.id] || "");
@@ -357,7 +426,7 @@ function saveTrix() {
       scores[p.id] = at < 0 ? 0 : k.places ? k.places[at] : k.points;
     });
   }
-  const values = { king, kind, manual, vals: { ...vals }, order: [...order], scores };
+  const values = { king, kind, manual, doubled, vals: { ...vals }, order: [...order], scores };
   if (r) Object.assign(r, values); else g.rounds.push({ id: uid(), ...values });
   commit();
 }
@@ -508,7 +577,7 @@ const actions = {
   "round-delete": (g, d) => confirmDialog("حذف الجولة", "نتائج هالجولة رح تنشال من المجموع.", "احذف الجولة",
     () => { g.rounds = g.rounds.filter(r => r.id !== d.id); commit(); }),
   "tx-kind": (g, d) => {
-    if (tx.kind !== d.kind) Object.assign(tx, { kind: d.kind, vals: {}, order: [] });
+    if (tx.kind !== d.kind) Object.assign(tx, { kind: d.kind, vals: {}, order: [], doubled: false });
     drawTrix();
   },
   "tx-pick": (g, d) => {
@@ -543,7 +612,8 @@ dlg.addEventListener("input", e => {
 dlg.addEventListener("change", e => {
   const what = e.target.dataset.tx;
   if (!tx || !what) return;
-  if (what === "manual") Object.assign(tx, { manual: e.target.checked, vals: {} });
+  if (what === "doubled") tx.doubled = e.target.checked;
+  else if (what === "manual") Object.assign(tx, { manual: e.target.checked, vals: {} });
   else {
     tx.king = e.target.value;
     if (!kindsLeft(tx.g, tx.king, tx.r).includes(tx.kind)) Object.assign(tx, { kind: null, vals: {}, order: [] });
