@@ -85,9 +85,8 @@ dialog h2 { margin: 0 0 8px; }
 .actions { display: flex; gap: 8px; margin-top: 8px; }
 .actions .primary { flex: 1; }
 .types { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.types button { background: var(--c); color: #fff; border: 0; min-height: 92px; padding: 12px 14px; text-align: start; }
+.types button { background: var(--c); color: #fff; border: 0; min-height: 76px; padding: 10px; text-align: center; }
 .types b { display: block; font: 400 1.5rem/1.3 var(--display); }
-.types span { font-size: .9rem; }
 .names { display: block; overflow-wrap: anywhere; }
 .kingdom { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px; margin-top: 16px; }
 .field { font-weight: 600; margin: 16px 0 6px; }
@@ -140,12 +139,12 @@ addEventListener("storage", e => {
 /* ---------- أنواع الألعاب ---------- */
 // fixed: أربع لعيبة (1 و3 شركاء ضد 2 و4 إذا في شراكة)
 const TYPES = {
-  uno:      { name: "أونو", note: "الأكتر نقاط بيربح", target: 500 },
-  conquian: { name: "كونكان", note: "الأقل نقاط بيربح", low: true },
-  t41:      { name: "طرنيب 41", note: "شراكة، لكل لاعب نقاطه", target: 41, fixed: true, pairs: true },
-  t61:      { name: "طرنيب 61", note: "شراكة، نقاط للفريق", target: 61, fixed: true, pairs: true, byTeam: true },
-  trix:     { name: "تريكس", note: "كل لاعب لحاله", fixed: true, trix: true },
-  trix2:    { name: "تريكس شراكة", note: "فريقين", fixed: true, pairs: true, trix: true, teamTotal: true }
+  uno:      { name: "أونو", target: 500 },
+  conquian: { name: "كونكان", low: true },
+  t41:      { name: "طرنيب 41", target: 41, fixed: true, pairs: true },
+  t61:      { name: "طرنيب 61", target: 61, fixed: true, pairs: true, byTeam: true },
+  trix:     { name: "تريكس", fixed: true, trix: true },
+  trix2:    { name: "تريكس شراكة", fixed: true, pairs: true, trix: true, teamTotal: true }
 };
 const typeOf = g => TYPES[g.type] || {};
 
@@ -226,7 +225,7 @@ function homeView() {
   return `<h1>دفتر النتائج</h1>
     <h2>اختار لعبة</h2>
     <div class="types">${Object.entries(TYPES).map(([id, t], i) => `
-      <button style="--c:${COLORS[i]}" data-act="pick" data-type="${id}"><b>${t.name}</b><span>${t.note}</span></button>`).join("")}</div>
+      <button style="--c:${COLORS[i]}" data-act="pick" data-type="${id}"><b>${t.name}</b></button>`).join("")}</div>
     ${games.length ? `<h2>الألعاب المحفوظة</h2><ul class="list">${games.map(g => `
       <li><button class="game" data-act="open" data-id="${g.id}"><b>${esc(g.name)}</b>
       ${g.players.length ? `<span class="names">${g.players.map(p => esc(p.name)).join("، ")}</span>` : ""}
