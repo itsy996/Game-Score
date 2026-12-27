@@ -379,9 +379,9 @@ function confirmDialog(title, text, button, action) {
   openDialog(title, `<p>${text}</p>`, button, action);
 }
 
-function createGame(type, players) {
+function createGame(type, players, settings = {}) {
   const t = TYPES[type];
-  const g = { id: uid(), type, name: t.name, low: !!t.low, target: t.target || null, date: Date.now(), players, rounds: [] };
+  const g = { id: uid(), type, name: t.name, low: !!t.low, target: t.target || null, date: Date.now(), players, rounds: [], ...settings };
   games.unshift(g);
   save();
   if (dlg.open) dlg.close();
@@ -408,20 +408,24 @@ function fourDialog(type, g) {
 const manageButtons = g => `<div class="actions">${g.rounds.length ? `<button type="button" data-act="game-reset">صفّر النتائج</button>` : ""}
   <button type="button" class="danger" data-act="game-delete">احذف اللعبة</button></div>`;
 
-function gameDialog(g) {
-  if (typeOf(g).fixed) return fourDialog(g.type, g);
-  openDialog("إعدادات اللعبة", `
+// بدون g: لعبة جديدة، والإعدادات بتطلع قبل ما تبلش
+function gameDialog(g, type) {
+  if (g && typeOf(g).fixed) return fourDialog(g.type, g);
+  const now = g || TYPES[type];
+  openDialog(g ? "إعدادات اللعبة" : `إعدادات ${now.name}`, `
     <label for="gLow">مين بيربح؟</label>
-    <select id="gLow" name="low"><option value="">الأكتر نقاط</option><option value="1" ${g.low ? "selected" : ""}>الأقل نقاط</option></select>
+    <select id="gLow" name="low"><option value="">الأكتر نقاط</option><option value="1" ${now.low ? "selected" : ""}>الأقل نقاط</option></select>
     <label for="gTarget">اللعبة بتخلص عند كم نقطة؟ (اختياري)</label>
-    <input id="gTarget" name="target" inputmode="decimal" value="${g.target || ""}" placeholder="مثلاً: 500" autocomplete="off">`,
-    "احفظ",
+    <input id="gTarget" name="target" inputmode="decimal" value="${now.target || ""}" placeholder="مثلاً: 500" autocomplete="off">`,
+    g ? "احفظ" : "ابدأ اللعبة",
     f => {
       const target = parseScore(f.get("target"));
       if (target === null || target < 0) return fail("عدد النقاط لازم يكون رقم أكبر من صفر، أو اتركه فاضي.");
-      Object.assign(g, { low: !!f.get("low"), target: target || null });
+      const settings = { low: !!f.get("low"), target: target || null };
+      if (!g) return createGame(type, [], settings);
+      Object.assign(g, settings);
       commit();
-    }, manageButtons(g));
+    }, g ? manageButtons(g) : "");
 }
 
 function addPlayer(g, raw) {
@@ -478,7 +482,7 @@ const actions = {
   open: (g, d) => { location.hash = d.id; },
   home: () => { location.hash = ""; },
   close: () => dlg.close(),
-  pick: (g, d) => TYPES[d.type].fixed ? fourDialog(d.type) : createGame(d.type, []),
+  pick: (g, d) => TYPES[d.type].fixed ? fourDialog(d.type) : gameDialog(null, d.type),
   rematch: g => {
     const players = g.players.map(p => ({ ...p, id: uid() }));
     const copy = { ...g, id: uid(), date: Date.now(), players, rounds: [] };
